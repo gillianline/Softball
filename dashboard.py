@@ -42,27 +42,30 @@ if check_password():
         
         /* Athlete Banner */
         .athlete-banner {
-            background-color: #F8F9FA; 
+            background: linear-gradient(90deg, #F8FAFC 0%, #FFFFFF 100%); 
             padding: 16px 20px; 
             border-radius: 12px;
+            border: 1px solid #E2E8F0;
             border-left: 6px solid #FF8200; 
-            margin-bottom: 16px;
+            margin-bottom: 18px;
             display: flex; 
             align-items: center; 
             justify-content: space-between;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+            box-shadow: 0 2px 6px rgba(0,0,0,0.03);
         }
         .athlete-info { display: flex; align-items: center; }
         .player-photo { 
             border-radius: 50%; 
-            width: 80px; 
-            height: 80px; 
+            width: 78px; 
+            height: 78px; 
             object-fit: cover; 
-            border: 2px solid #2F80ED; 
+            border: 3px solid #2F80ED; 
             margin-right: 18px; 
+            background-color: #FFFFFF;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.08);
         }
-        .athlete-name { margin: 0; font-size: 24px; font-weight: 800; color: #1D1D1F; }
-        .athlete-sub { margin: 2px 0 0 0; color: #2F80ED; font-weight: 700; font-size: 13.5px; }
+        .athlete-name { margin: 0; font-size: 24px; font-weight: 800; color: #1D1D1F; letter-spacing: -0.3px; }
+        .athlete-sub { margin: 4px 0 0 0; color: #2F80ED; font-weight: 700; font-size: 13px; letter-spacing: 0.3px; }
         
         /* Section Typography & Dividers */
         .section-header {
@@ -216,7 +219,8 @@ if check_password():
             div[data-testid="stHorizontalBlock"]:has(button), 
             div[data-testid="stHorizontalBlock"]:has(.stSelectbox),
             div[data-testid="stRadio"],
-            iframe { 
+            iframe,
+            .no-print { 
                 display: none !important; 
             }
             [data-testid="stHeader"], [data-testid="stToolbar"], [data-testid="stDecoration"], 
@@ -246,7 +250,7 @@ if check_password():
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
             }
-            .catapult-card, .assessment-card, .legend-card, .js-plotly-plot, .styled-team-container {
+            .athlete-banner, .catapult-card, .assessment-card, .legend-card, .js-plotly-plot, .styled-team-container {
                 page-break-inside: avoid !important;
                 break-inside: avoid !important;
                 margin-bottom: 20px !important;
@@ -261,7 +265,6 @@ if check_password():
         }
         </style>
     """, unsafe_allow_html=True)
-    
 
     # Clean numeric helper
     def clean_num_series(series):
@@ -271,8 +274,27 @@ if check_password():
             lambda x: re.findall(r"[-+]?\d*\.?\d+", str(x))[0] if re.findall(r"[-+]?\d*\.?\d+", str(x)) else np.nan
         ).astype(float)
 
+    # Bilateral Asymmetry Badge Helper
+    def get_asym_badge(l_val, r_val, is_degrees=False):
+        if pd.isna(l_val) or pd.isna(r_val) or max(l_val, r_val) == 0:
+            return ""
+        if is_degrees:
+            diff = abs(l_val - r_val)
+            dom = "L" if l_val > r_val else "R"
+            if diff >= 10:
+                return f"<span style='background:#FEE2E2; color:#B91C1C; padding:2px 7px; border-radius:10px; font-size:10px; font-weight:800; margin-left:8px;'>{diff:.1f}° Gap ({dom} &gt;)</span>"
+            return f"<span style='background:#DCFCE7; color:#15803D; padding:2px 7px; border-radius:10px; font-size:10px; font-weight:700; margin-left:8px;'>{diff:.1f}° Diff</span>"
+        else:
+            asym = (abs(l_val - r_val) / max(l_val, r_val)) * 100
+            dom = "L" if l_val > r_val else "R"
+            if asym >= 15:
+                return f"<span style='background:#FEE2E2; color:#B91C1C; padding:2px 7px; border-radius:10px; font-size:10px; font-weight:800; margin-left:8px;'>! {asym:.1f}% Asym ({dom} &gt;)</span>"
+            elif asym >= 10:
+                return f"<span style='background:#FEF3C7; color:#B45309; padding:2px 7px; border-radius:10px; font-size:10px; font-weight:800; margin-left:8px;'>{asym:.1f}% Asym ({dom} &gt;)</span>"
+            return f"<span style='background:#DCFCE7; color:#15803D; padding:2px 7px; border-radius:10px; font-size:10px; font-weight:700; margin-left:8px;'>{asym:.1f}% Sym</span>"
+
     # --- 4. SAFE DATA LOADING & MERGING ---
-    @st.cache_data(ttl=0)
+    @st.cache_data(ttl=300)
     def load_all_data():
         def safe_read_csv(secret_key):
             if secret_key in st.secrets and str(st.secrets[secret_key]).strip():
@@ -307,17 +329,22 @@ if check_password():
 
         # Group Swings
         if not swing_df.empty:
-            swing_cols = [
+            swing_sum_cols = [
                 'Sum Swing Max Player Load', 'Swing Count',
                 'Swing Max Rotation Band 1 Count', 'Swing Max Rotation Band 2 Count', 'Swing Max Rotation Band 3 Count',
-                'Swing Max PL Band 1 Count', 'Swing Max PL Band 2 Count', 'Swing Max PL Band 3 Count',
+                'Swing Max PL Band 1 Count', 'Swing Max PL Band 2 Count', 'Swing Max PL Band 3 Count'
+            ]
+            swing_med_cols = [
                 'Swing Max Player Load Fwd % (median)', 'Swing Max Player Load Side % (median)', 'Swing Max Player Load Up % (median)'
             ]
-            for col in swing_cols:
+            for col in swing_sum_cols + swing_med_cols:
                 if col in swing_df.columns:
                     swing_df[col] = clean_num_series(swing_df[col])
 
-            agg_dict = {c: 'sum' for c in swing_cols if c in swing_df.columns}
+            agg_dict = {c: 'sum' for c in swing_sum_cols if c in swing_df.columns}
+            for c in swing_med_cols:
+                if c in swing_df.columns:
+                    agg_dict[c] = 'median'
             if 'Session Type' in swing_df.columns:
                 agg_dict['Session Type'] = lambda x: ', '.join(x.dropna().unique())
             if 'Activity' in swing_df.columns:
@@ -573,6 +600,7 @@ if check_password():
                 has_any_data = True
                 last_ash = p_ash.iloc[-1]
                 ash_date = pd.to_datetime(last_ash['Date']).strftime('%b %d, %Y')
+                asym_html = get_asym_badge(last_ash[ash_l_col], last_ash[ash_r_col])
                 st.markdown(f"""
                     <div class="assessment-card border-orange">
                         <div class="card-top">
@@ -584,7 +612,7 @@ if check_password():
                         </div>
                         <div class="card-metrics">
                             <strong>Left Peak Force:</strong> {last_ash[ash_l_col]:.1f} N &nbsp;|&nbsp; 
-                            <strong>Right Peak Force:</strong> {last_ash[ash_r_col]:.1f} N
+                            <strong>Right Peak Force:</strong> {last_ash[ash_r_col]:.1f} N {asym_html}
                         </div>
                     </div>
                 """, unsafe_allow_html=True)
@@ -594,7 +622,7 @@ if check_password():
                 has_any_data = True
                 last_cmj = p_cmj.iloc[-1]
                 cmj_date = pd.to_datetime(last_cmj['Date']).strftime('%b %d, %Y')
-                rsi_val = f" | <strong>RSI-m:</strong> {last_cmj[cmj_rsi_col]:.2f}" if cmj_rsi_col and not pd.isna(last_cmj[cmj_rsi_col]) else ""
+                rsi_val = f" &nbsp;|&nbsp; <strong>RSI-m:</strong> {last_cmj[cmj_rsi_col]:.2f}" if cmj_rsi_col and not pd.isna(last_cmj[cmj_rsi_col]) else ""
                 st.markdown(f"""
                     <div class="assessment-card border-blue">
                         <div class="card-top">
@@ -615,6 +643,7 @@ if check_password():
                 has_any_data = True
                 last_er = p_er.iloc[-1]
                 er_date = pd.to_datetime(last_er['Date']).strftime('%b %d, %Y')
+                er_asym_html = get_asym_badge(last_er[er_l_col], last_er[er_r_col], is_degrees=True)
                 st.markdown(f"""
                     <div class="assessment-card border-orange">
                         <div class="card-top">
@@ -626,7 +655,7 @@ if check_password():
                         </div>
                         <div class="card-metrics">
                             <strong>Left Max ROM:</strong> {last_er[er_l_col]:.1f}° &nbsp;|&nbsp; 
-                            <strong>Right Max ROM:</strong> {last_er[er_r_col]:.1f}°
+                            <strong>Right Max ROM:</strong> {last_er[er_r_col]:.1f}° {er_asym_html}
                         </div>
                     </div>
                 """, unsafe_allow_html=True)
@@ -636,6 +665,7 @@ if check_password():
                 has_any_data = True
                 last_grip = p_grip.iloc[-1]
                 grip_date = pd.to_datetime(last_grip['Date']).strftime('%b %d, %Y')
+                grip_asym_html = get_asym_badge(last_grip[grip_l_col], last_grip[grip_r_col])
                 st.markdown(f"""
                     <div class="assessment-card border-blue">
                         <div class="card-top">
@@ -647,7 +677,7 @@ if check_password():
                         </div>
                         <div class="card-metrics">
                             <strong>Left Max Force:</strong> {last_grip[grip_l_col]:.1f} N &nbsp;|&nbsp; 
-                            <strong>Right Max Force:</strong> {last_grip[grip_r_col]:.1f} N
+                            <strong>Right Max Force:</strong> {last_grip[grip_r_col]:.1f} N {grip_asym_html}
                         </div>
                     </div>
                 """, unsafe_allow_html=True)
@@ -690,7 +720,7 @@ if check_password():
             ])
 
             # =========================================================================
-            # TEAM SUMMARY (CATAPULT AGGREGATED ROSTER VIEW)
+            # TEAM SUMMARY (CATAPULT AGGREGATED ROSTER VIEW + WATCHLIST)
             # =========================================================================
             with tab_team_summary:
                 st.markdown('<div class="section-header">Catapult Team Summary Overview</div>', unsafe_allow_html=True)
@@ -698,6 +728,40 @@ if check_password():
 
                 team_swing = filter_season(swing_df).copy() if not swing_df.empty else pd.DataFrame()
                 team_throw = filter_season(throw_df).copy() if not throw_df.empty else pd.DataFrame()
+
+                # --- COACH ACTION WATCHLIST BANNER ---
+                watchlist_alerts = []
+                if not ash_df.empty and ash_l_col and ash_r_col:
+                    latest_ash = ash_df.dropna(subset=[ash_l_col, ash_r_col]).sort_values('Date').groupby('Player Name').last().reset_index()
+                    for _, r in latest_ash.iterrows():
+                        l_v, r_v = r[ash_l_col], r[ash_r_col]
+                        if max(l_v, r_v) > 0:
+                            asym = (abs(l_v - r_v) / max(l_v, r_v)) * 100
+                            if asym >= 15.0:
+                                weak_side = "L" if l_v < r_v else "R"
+                                watchlist_alerts.append(f"<b>{r['Player Name']}</b>: ASH Shoulder Force {asym:.1f}% deficit ({weak_side} weaker)")
+
+                if not er_df.empty and er_l_col and er_r_col:
+                    latest_er = er_df.dropna(subset=[er_l_col, er_r_col]).sort_values('Date').groupby('Player Name').last().reset_index()
+                    for _, r in latest_er.iterrows():
+                        diff_deg = abs(r[er_l_col] - r[er_r_col])
+                        if diff_deg >= 10.0:
+                            tight_side = "L" if r[er_l_col] < r[er_r_col] else "R"
+                            watchlist_alerts.append(f"<b>{r['Player Name']}</b>: ER ROM {diff_deg:.1f}° side-to-side gap ({tight_side} tighter)")
+
+                if not team_throw.empty and 'Total Throw Count - Rotation Band 3' in team_throw.columns:
+                    b3_leaders = team_throw.groupby('Player Name')['Total Throw Count - Rotation Band 3'].sum().sort_values(ascending=False)
+                    for p_name, b3_val in b3_leaders.head(2).items():
+                        if b3_val > 0:
+                            watchlist_alerts.append(f"<b>{p_name}</b>: High-Velocity Throwing Leader ({int(b3_val)} Band 3 throws)")
+
+                if watchlist_alerts:
+                    st.markdown(f"""
+                        <div style="background: linear-gradient(90deg, #FFF7ED 0%, #FFFFFF 100%); border: 1px solid #FED7AA; border-left: 6px solid #FF8200; border-radius: 10px; padding: 12px 16px; margin-bottom: 18px;">
+                            <div style="font-size: 11px; font-weight: 800; color: #C2410C; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 6px;">Coach Action Watchlist &bull; Mechanical &amp; Workload Flags</div>
+                            <div style="font-size: 12.5px; color: #1D1D1F; line-height: 1.6;">{" &nbsp;&bull;&nbsp; ".join(watchlist_alerts)}</div>
+                        </div>
+                    """, unsafe_allow_html=True)
 
                 if team_swing.empty and team_throw.empty:
                     st.warning("No Catapult swing or throw data found for any athlete within the selected date range.")
@@ -1005,7 +1069,7 @@ if check_password():
                             
 
             # =========================================================================
-            # PRACTICE CARDS (TEAM-WIDE VIEW)
+            # PRACTICE CARDS (TEAM-WIDE VIEW WITH VISUAL GRADE BARS)
             # =========================================================================
             with tab_practice_cards:
                 st.markdown('<div class="section-header">Player Practice Score Cards</div>', unsafe_allow_html=True)
@@ -1101,24 +1165,63 @@ if check_password():
                                     val_str = f"{m['today']:.1f}" if "PL" in m['name'] or "Distance" in m['name'] or "Player Load" in m['name'] else f"{int(m['today'])}"
                                     max_str = f"{m['max']:.1f}" if "PL" in m['name'] or "Distance" in m['name'] or "Player Load" in m['name'] else f"{int(m['max'])}"
                                     
-                                    rows_html += f"<tr style='background-color: {bg_color}; border-bottom: 1px solid #F1F5F9;'><td style='padding: 8px 12px; text-align: left; font-size: 13px; color: #1D1D1F;'>{m['name']}</td><td style='padding: 8px 12px; font-weight: 800; font-size: 13px; background-color: rgba(255, 130, 0, 0.15);'>{val_str}</td><td style='padding: 8px 12px; color: #475569; font-size: 13px;'>{max_str}</td><td style='padding: 8px 12px; font-weight: 700; color: #1D1D1F; font-size: 13px;'>{grade}</td></tr>"
+                                    bar_color = "#10B981" if grade >= 85 else ("#2F80ED" if grade >= 65 else "#F59E0B")
+                                    grade_cell = f"""
+                                        <div style="display:flex; align-items:center; justify-content:center; gap:6px;">
+                                            <span style="min-width:24px; text-align:right; font-weight:700;">{grade}</span>
+                                            <div style="width:42px; height:6px; background:#E2E8F0; border-radius:3px; overflow:hidden;">
+                                                <div style="width:{grade}%; height:100%; background:{bar_color};"></div>
+                                            </div>
+                                        </div>
+                                    """
+                                    rows_html += f"<tr style='background-color: {bg_color}; border-bottom: 1px solid #F1F5F9;'><td style='padding: 8px 12px; text-align: left; font-size: 13px; color: #1D1D1F;'>{m['name']}</td><td style='padding: 8px 12px; font-weight: 800; font-size: 13px; background-color: rgba(255, 130, 0, 0.15);'>{val_str}</td><td style='padding: 8px 12px; color: #475569; font-size: 13px;'>{max_str}</td><td style='padding: 8px 12px; color: #1D1D1F; font-size: 13px;'>{grade_cell}</td></tr>"
                                 
                                 session_score = int(round(total_grade / len(metrics)))
+                                score_bg = "#15803D" if session_score >= 80 else ("#2F80ED" if session_score >= 60 else "#D97706")
                                 
                                 p_key = str(player).strip().lower()
                                 photo_url = photo_dict.get(p_key, "https://via.placeholder.com/150/EAEAEA/6C757D?text=No+Photo")
                                 
-                                pract_card_html = f"<div style='background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); border: 1px solid #EAEAEA; overflow: hidden; margin-bottom: 20px; font-family: -apple-system, BlinkMacSystemFont, sans-serif;'><div style='background: #F8FAFC; padding: 12px 16px; display: flex; align-items: center; border-bottom: 1px solid #E2E8F0;'><img src='{photo_url}' style='width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 2px solid #2F80ED; margin-right: 12px; background: white;'><h3 style='margin: 0; color: #1D1D1F; font-size: 16px; font-weight: 800;'>{player}</h3></div><div style='display: flex; flex-direction: row; align-items: stretch;'><div style='flex: 7; border-right: 1px solid #E2E8F0;'><table style='width: 100%; border-collapse: collapse; text-align: center;'><thead><tr style='background-color: #4895DB; color: white;'><th style='padding: 10px 12px; text-align: left; font-size: 11px; font-weight: 800; text-transform: uppercase;'>Metric</th><th style='padding: 10px 12px; font-size: 11px; font-weight: 800; text-transform: uppercase;'>Today Total</th><th style='padding: 10px 12px; font-size: 11px; font-weight: 800; text-transform: uppercase;'>30D Max</th><th style='padding: 10px 12px; font-size: 11px; font-weight: 800; text-transform: uppercase;'>Grade</th></tr><tr style='height: 3px; background-color: #FF8200;'><td colspan='4' style='padding:0;'></td></tr></thead><tbody>{rows_html}</tbody></table></div><div style='flex: 3; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; background-color: #FFFFFF;'><div style='background-color: #2D5A27; color: white; border-radius: 12px; width: 100px; height: 75px; display: flex; justify-content: center; align-items: center; box-shadow: 0 4px 6px rgba(0,0,0,0.1);'><span style='font-size: 38px; font-weight: 900; line-height: 1;'>{session_score}</span></div><div style='margin-top: 12px; font-size: 12px; font-weight: 900; color: #6C757D; text-transform: uppercase; letter-spacing: 0.5px;'>Session Score</div></div></div></div>"
+                                pract_card_html = f"<div style='background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); border: 1px solid #EAEAEA; overflow: hidden; margin-bottom: 20px; font-family: -apple-system, BlinkMacSystemFont, sans-serif;'><div style='background: #F8FAFC; padding: 12px 16px; display: flex; align-items: center; border-bottom: 1px solid #E2E8F0;'><img src='{photo_url}' style='width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 2px solid #2F80ED; margin-right: 12px; background: white;'><h3 style='margin: 0; color: #1D1D1F; font-size: 16px; font-weight: 800;'>{player}</h3></div><div style='display: flex; flex-direction: row; align-items: stretch;'><div style='flex: 7; border-right: 1px solid #E2E8F0;'><table style='width: 100%; border-collapse: collapse; text-align: center;'><thead><tr style='background-color: #4895DB; color: white;'><th style='padding: 10px 12px; text-align: left; font-size: 11px; font-weight: 800; text-transform: uppercase;'>Metric</th><th style='padding: 10px 12px; font-size: 11px; font-weight: 800; text-transform: uppercase;'>Today Total</th><th style='padding: 10px 12px; font-size: 11px; font-weight: 800; text-transform: uppercase;'>30D Max</th><th style='padding: 10px 12px; font-size: 11px; font-weight: 800; text-transform: uppercase;'>Grade</th></tr><tr style='height: 3px; background-color: #FF8200;'><td colspan='4' style='padding:0;'></td></tr></thead><tbody>{rows_html}</tbody></table></div><div style='flex: 3; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; background-color: #FFFFFF;'><div style='background-color: {score_bg}; color: white; border-radius: 12px; width: 100px; height: 75px; display: flex; justify-content: center; align-items: center; box-shadow: 0 4px 6px rgba(0,0,0,0.1);'><span style='font-size: 38px; font-weight: 900; line-height: 1;'>{session_score}</span></div><div style='margin-top: 12px; font-size: 12px; font-weight: 900; color: #6C757D; text-transform: uppercase; letter-spacing: 0.5px;'>Session Score</div></div></div></div>"
                                 
                                 with p_cols[idx % 2]:
                                     st.markdown(pract_card_html, unsafe_allow_html=True)
 
             # =========================================================================
-            # REPORT PAGE (SWINGS VS THROWS)
+            # REPORT PAGE (SWINGS VS THROWS + COMBINED OVERLAY)
             # =========================================================================
             with tab_report:
                 st.markdown('<div class="section-header">Activity Volume Report</div>', unsafe_allow_html=True)
                 st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
+
+                # Combined Dual-Axis Overlay Chart
+                if not team_swing.empty and not team_throw.empty and 'Swing Count' in team_swing.columns and 'Total Throw Count' in team_throw.columns:
+                    daily_s = team_swing.groupby('Date', as_index=False)['Swing Count'].sum()
+                    daily_t = team_throw.groupby('Date', as_index=False)['Total Throw Count'].sum()
+                    combo_df = pd.merge(daily_s, daily_t, on='Date', how='outer').fillna(0).sort_values('Date')
+
+                    fig_combo = go.Figure()
+                    fig_combo.add_trace(go.Bar(
+                        x=combo_df['Date'], y=combo_df['Swing Count'],
+                        name='Total Team Swings', marker_color='rgba(255, 130, 0, 0.75)'
+                    ))
+                    fig_combo.add_trace(go.Scatter(
+                        x=combo_df['Date'], y=combo_df['Total Throw Count'],
+                        name='Total Team Throws', mode='lines+markers',
+                        line=dict(color='#2F80ED', width=3), marker=dict(size=7),
+                        yaxis='y2'
+                    ))
+                    fig_combo.update_layout(
+                        title=dict(text="Combined Daily Team Volume: Swings vs. Throws", font=dict(size=14, color='#1D1D1F')),
+                        xaxis=dict(tickformat='%b %d, %Y'),
+                        yaxis=dict(title="Total Swings", showgrid=True, gridcolor='#F1F5F9'),
+                        yaxis2=dict(title="Total Throws", overlaying='y', side='right', showgrid=False),
+                        height=310,
+                        margin=dict(l=10, r=10, t=40, b=10),
+                        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+                    )
+                    st.plotly_chart(fig_combo, use_container_width=True)
+                    st.markdown("<br>", unsafe_allow_html=True)
 
                 report_type = st.radio("Select Metric to View:", ["Swings", "Throws"], horizontal=True)
                 st.markdown("<br>", unsafe_allow_html=True)
@@ -1648,7 +1751,6 @@ if check_password():
                         delta_export_row = {"Player Name": p_name}
 
                         for mg in metric_groups:
-                            # Gather all valid chronological values for this player & metric
                             valid_vals = [
                                 mg["lookup"][(p_name, d_obj)]
                                 for d_obj in mg["dates"]
@@ -1692,10 +1794,27 @@ if check_password():
 
         # --- INDIVIDUAL ATHLETE VIEW ---
         elif view_mode == "Individual Athlete":
+            # Render Active Athlete Header Banner
+            p_photo = photo_dict.get(str(selected).strip().lower(), "https://via.placeholder.com/150/EAEAEA/6C757D?text=No+Photo")
+            st.markdown(f"""
+                <div class="athlete-banner">
+                    <div class="athlete-info">
+                        <img src="{p_photo}" class="player-photo">
+                        <div>
+                            <h2 class="athlete-name">{selected}</h2>
+                            <p class="athlete-sub">SOFTBALL PERFORMANCE PROFILE &bull; {start_dt.strftime('%b %d, %Y')} – {end_dt.strftime('%b %d, %Y')}</p>
+                        </div>
+                    </div>
+                    <div style="text-align: right;">
+                        <span style="background: rgba(255,130,0,0.12); color: #FF8200; font-weight: 800; font-size: 11px; padding: 5px 12px; border-radius: 20px; text-transform: uppercase;">Active Athlete View</span>
+                    </div>
+                </div>
+            """, unsafe_allow_html=True)
+
             tab_catapult, tab_practice, tab_testing = st.tabs(["CATAPULT PROFILE", "PRACTICE SCORE CARD", "TESTING ASSESSMENTS"])
 
             # =========================================================================
-            # CATAPULT PROFILE (SWING & THROW ANALYTICS)
+            # CATAPULT PROFILE (SWING & THROW ANALYTICS + SWING VECTOR SPLIT)
             # =========================================================================
             with tab_catapult:
                 st.markdown('<div class="section-header">Catapult Swing & Throw Analytics</div>', unsafe_allow_html=True)
@@ -1877,6 +1996,32 @@ if check_password():
                         )
                         st.plotly_chart(fig_swing, use_container_width=True)
 
+                        # Swing Force Vector Split Bar (Forward / Lateral / Vertical %)
+                        dir_cols = [
+                            'Swing Max Player Load Fwd % (median)',
+                            'Swing Max Player Load Side % (median)',
+                            'Swing Max Player Load Up % (median)'
+                        ]
+                        if all(c in p_swing.columns for c in dir_cols):
+                            fwd_m = p_swing[dir_cols[0]].median()
+                            side_m = p_swing[dir_cols[1]].median()
+                            up_m = p_swing[dir_cols[2]].median()
+                            if pd.notna(fwd_m) and (fwd_m + side_m + up_m) > 0:
+                                fig_dir = go.Figure()
+                                fig_dir.add_trace(go.Bar(y=['Swing Plane'], x=[fwd_m], name=f'Forward ({fwd_m:.0f}%)', orientation='h', marker_color='#FF8200'))
+                                fig_dir.add_trace(go.Bar(y=['Swing Plane'], x=[side_m], name=f'Lateral ({side_m:.0f}%)', orientation='h', marker_color='#2F80ED'))
+                                fig_dir.add_trace(go.Bar(y=['Swing Plane'], x=[up_m], name=f'Vertical ({up_m:.0f}%)', orientation='h', marker_color='#10B981'))
+                                fig_dir.update_layout(
+                                    barmode='stack',
+                                    title=dict(text="Median Swing Load Vector Split (Fwd / Lateral / Vertical)", font=dict(size=12, color='#1D1D1F')),
+                                    height=115,
+                                    margin=dict(l=10, r=10, t=30, b=10),
+                                    xaxis=dict(showticklabels=False, showgrid=False, range=[0, fwd_m + side_m + up_m]),
+                                    yaxis=dict(showticklabels=False),
+                                    legend=dict(orientation="h", yanchor="bottom", y=-0.35, xanchor="center", x=0.5, font=dict(size=10))
+                                )
+                                st.plotly_chart(fig_dir, use_container_width=True)
+
                         with st.expander("View Swing Log"):
                             s_log = p_swing.copy()
                             if 'Date' in s_log.columns:
@@ -2011,12 +2156,70 @@ if check_password():
 
 
             # =========================================================================
-            # TESTING
+            # TESTING ASSESSMENTS (CARDS + LONGITUDINAL CHARTS + HISTORY TABLES)
             # =========================================================================
             with tab_testing:
                 st.markdown('<div class="section-header">Latest Assessment Summary</div>', unsafe_allow_html=True)
                 st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
                 render_assessment_cards()
+
+                # Longitudinal Progress Charts (if multi-date testing exists)
+                has_multi_ash = len(p_ash) > 1 and ash_l_col and ash_r_col
+                has_multi_cmj = len(p_cmj) > 1 and cmj_h_col
+                if has_multi_ash or has_multi_cmj:
+                    st.markdown("<br>", unsafe_allow_html=True)
+                    st.markdown('<div class="section-header">Longitudinal Progress Trends</div>', unsafe_allow_html=True)
+                    st.markdown('<div class="section-divider"></div>', unsafe_allow_html=True)
+
+                    t_chart1, t_chart2 = st.columns(2, gap="large")
+                    with t_chart1:
+                        if has_multi_ash:
+                            fig_ash_trend = go.Figure()
+                            fig_ash_trend.add_trace(go.Scatter(
+                                x=p_ash['Date'], y=p_ash[ash_l_col], name='Left Peak Force (N)',
+                                mode='lines+markers', line=dict(color='#FF8200', width=3), marker=dict(size=7)
+                            ))
+                            fig_ash_trend.add_trace(go.Scatter(
+                                x=p_ash['Date'], y=p_ash[ash_r_col], name='Right Peak Force (N)',
+                                mode='lines+markers', line=dict(color='#2F80ED', width=3, dash='dot'), marker=dict(size=7)
+                            ))
+                            fig_ash_trend.update_layout(
+                                title=dict(text="ASH Shoulder Force Progression (L vs. R)", font=dict(size=13, color='#1D1D1F')),
+                                xaxis=dict(tickformat='%b %d, %Y'),
+                                yaxis_title="Force (N)",
+                                height=280,
+                                margin=dict(l=10, r=10, t=35, b=10),
+                                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(size=10))
+                            )
+                            st.plotly_chart(fig_ash_trend, use_container_width=True)
+                        else:
+                            st.info("Log multiple ASH test dates to unlock shoulder force progression charts.")
+
+                    with t_chart2:
+                        if has_multi_cmj:
+                            fig_cmj_trend = go.Figure()
+                            fig_cmj_trend.add_trace(go.Scatter(
+                                x=p_cmj['Date'], y=p_cmj[cmj_h_col], name='Jump Height (cm)',
+                                mode='lines+markers', line=dict(color='#2F80ED', width=3), marker=dict(size=7)
+                            ))
+                            if cmj_rsi_col and p_cmj[cmj_rsi_col].notna().any():
+                                fig_cmj_trend.add_trace(go.Scatter(
+                                    x=p_cmj['Date'], y=p_cmj[cmj_rsi_col], name='RSI-m (m/s)',
+                                    mode='lines+markers', line=dict(color='#10B981', width=2.5, dash='dot'), marker=dict(size=7),
+                                    yaxis='y2'
+                                ))
+                            fig_cmj_trend.update_layout(
+                                title=dict(text="CMJ Jump Height & RSI-m Progression", font=dict(size=13, color='#1D1D1F')),
+                                xaxis=dict(tickformat='%b %d, %Y'),
+                                yaxis=dict(title="Jump Height (cm)"),
+                                yaxis2=dict(title="RSI-m (m/s)", overlaying='y', side='right', showgrid=False),
+                                height=280,
+                                margin=dict(l=10, r=10, t=35, b=10),
+                                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(size=10))
+                            )
+                            st.plotly_chart(fig_cmj_trend, use_container_width=True)
+                        else:
+                            st.info("Log multiple CMJ test dates to unlock jump progression charts.")
 
                 st.markdown("<br>", unsafe_allow_html=True)
                 st.markdown('<div class="section-header">Testing History Tables</div>', unsafe_allow_html=True)
