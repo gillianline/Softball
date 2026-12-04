@@ -729,8 +729,11 @@ if check_password():
                 team_swing = filter_season(swing_df).copy() if not swing_df.empty else pd.DataFrame()
                 team_throw = filter_season(throw_df).copy() if not throw_df.empty else pd.DataFrame()
 
-                # --- COACH ACTION WATCHLIST BANNER ---
-                watchlist_alerts = []
+                # --- COACH ACTION WATCHLIST BANNER (GROUPED COLUMNS) ---
+                ash_alerts = []
+                er_alerts = []
+                throw_alerts = []
+
                 if not ash_df.empty and ash_l_col and ash_r_col:
                     latest_ash = ash_df.dropna(subset=[ash_l_col, ash_r_col]).sort_values('Date').groupby('Player Name').last().reset_index()
                     for _, r in latest_ash.iterrows():
@@ -739,7 +742,12 @@ if check_password():
                             asym = (abs(l_v - r_v) / max(l_v, r_v)) * 100
                             if asym >= 15.0:
                                 weak_side = "L" if l_v < r_v else "R"
-                                watchlist_alerts.append(f"<b>{r['Player Name']}</b>: ASH Shoulder Force {asym:.1f}% deficit ({weak_side} weaker)")
+                                ash_alerts.append(
+                                    f"<div style='display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid #F1F5F9;'>"
+                                    f"<span style='font-weight:700; color:#1D1D1F; font-size:12.5px;'>{r['Player Name']}</span>"
+                                    f"<span style='background:#FEE2E2; color:#B91C1C; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:800;'>{asym:.1f}% ({weak_side} &darr;)</span>"
+                                    f"</div>"
+                                )
 
                 if not er_df.empty and er_l_col and er_r_col:
                     latest_er = er_df.dropna(subset=[er_l_col, er_r_col]).sort_values('Date').groupby('Player Name').last().reset_index()
@@ -747,13 +755,46 @@ if check_password():
                         diff_deg = abs(r[er_l_col] - r[er_r_col])
                         if diff_deg >= 10.0:
                             tight_side = "L" if r[er_l_col] < r[er_r_col] else "R"
-                            watchlist_alerts.append(f"<b>{r['Player Name']}</b>: ER ROM {diff_deg:.1f}° side-to-side gap ({tight_side} tighter)")
+                            er_alerts.append(
+                                f"<div style='display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid #F1F5F9;'>"
+                                f"<span style='font-weight:700; color:#1D1D1F; font-size:12.5px;'>{r['Player Name']}</span>"
+                                f"<span style='background:#FEF3C7; color:#B45309; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:800;'>{diff_deg:.1f}° Gap ({tight_side})</span>"
+                                f"</div>"
+                            )
 
                 if not team_throw.empty and 'Total Throw Count - Rotation Band 3' in team_throw.columns:
                     b3_leaders = team_throw.groupby('Player Name')['Total Throw Count - Rotation Band 3'].sum().sort_values(ascending=False)
-                    for p_name, b3_val in b3_leaders.head(2).items():
+                    for p_name, b3_val in b3_leaders.head(3).items():
                         if b3_val > 0:
-                            watchlist_alerts.append(f"<b>{p_name}</b>: High-Velocity Throwing Leader ({int(b3_val)} Band 3 throws)")
+                            throw_alerts.append(
+                                f"<div style='display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid #F1F5F9;'>"
+                                f"<span style='font-weight:700; color:#1D1D1F; font-size:12.5px;'>{p_name}</span>"
+                                f"<span style='background:#E0F2FE; color:#0369A1; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:800;'>{int(b3_val)} Band 3</span>"
+                                f"</div>"
+                            )
+
+                active_groups = []
+                if ash_alerts:
+                    active_groups.append(("ASH Force Asymmetry (&ge;15%)", "#EF4444", "".join(ash_alerts)))
+                if er_alerts:
+                    active_groups.append(("ER ROM Side Gap (&ge;10°)", "#F59E0B", "".join(er_alerts)))
+                if throw_alerts:
+                    active_groups.append(("High-Velo Throw Leaders", "#2F80ED", "".join(throw_alerts)))
+
+                if active_groups:
+                    st.markdown(
+                        "<div style='font-size:11px; font-weight:800; color:#64748B; text-transform:uppercase; letter-spacing:0.6px; margin-bottom:8px;'>Coach Action Watchlist &bull; Mechanical &amp; Workload Flags</div>",
+                        unsafe_allow_html=True
+                    )
+                    w_cols = st.columns(len(active_groups), gap="medium")
+                    for idx_g, (g_title, g_color, g_body) in enumerate(active_groups):
+                        with w_cols[idx_g]:
+                            st.markdown(f"""
+                                <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-top:4px solid {g_color}; border-radius:10px; padding:12px 14px; margin-bottom:18px; box-shadow:0 1px 3px rgba(0,0,0,0.03); height:100%;">
+                                    <div style="font-size:11.5px; font-weight:800; color:#0F172A; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:8px;">{g_title}</div>
+                                    {g_body}
+                                </div>
+                            """, unsafe_allow_html=True)
 
                 if watchlist_alerts:
                     st.markdown(f"""
