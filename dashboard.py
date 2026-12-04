@@ -729,7 +729,7 @@ if check_password():
                 team_swing = filter_season(swing_df).copy() if not swing_df.empty else pd.DataFrame()
                 team_throw = filter_season(throw_df).copy() if not throw_df.empty else pd.DataFrame()
 
-                # --- COACH ACTION WATCHLIST BANNER (GROUPED COLUMNS) ---
+               # --- COACH ACTION WATCHLIST BANNER (GROUPED COLUMNS) ---
                 ash_alerts = []
                 er_alerts = []
                 throw_alerts = []
@@ -795,14 +795,6 @@ if check_password():
                                     {g_body}
                                 </div>
                             """, unsafe_allow_html=True)
-
-                if watchlist_alerts:
-                    st.markdown(f"""
-                        <div style="background: linear-gradient(90deg, #FFF7ED 0%, #FFFFFF 100%); border: 1px solid #FED7AA; border-left: 6px solid #FF8200; border-radius: 10px; padding: 12px 16px; margin-bottom: 18px;">
-                            <div style="font-size: 11px; font-weight: 800; color: #C2410C; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 6px;">Coach Action Watchlist &bull; Mechanical &amp; Workload Flags</div>
-                            <div style="font-size: 12.5px; color: #1D1D1F; line-height: 1.6;">{" &nbsp;&bull;&nbsp; ".join(watchlist_alerts)}</div>
-                        </div>
-                    """, unsafe_allow_html=True)
 
                 if team_swing.empty and team_throw.empty:
                     st.warning("No Catapult swing or throw data found for any athlete within the selected date range.")
